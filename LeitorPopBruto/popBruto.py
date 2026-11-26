@@ -20,7 +20,7 @@ for p in Document(arquivo).paragraphs:
     linha = p.text.strip()
     if not linha:
         continue
-#testando git
+
     pPr = p._p.pPr
     estilo = pPr.pStyle.val.lower() if (pPr is not None and pPr.pStyle is not None) else ""
     eh_titulo = estilo.startswith(("heading", "ttulo", "título", "title"))
@@ -35,32 +35,55 @@ for p in Document(arquivo).paragraphs:
     if eh_lista:
         etapas.append(linha)                    # item de lista = um passo
     elif m and int(m.group(1)) == len(etapas) + 1:
-        etapas.append(m.group(2).strip())       # número proximo esperado (1,2,3)
+        etapas.append(m.group(2).strip())       # número próximo esperado (1,2,3)
     elif etapas:
         etapas[-1] += " " + linha               # continuação do passo anterior
-    # antes do primeiro passo (título, objetivo...) cai aqui e é ignorado
 
 if not etapas:
     print("Nenhuma etapa encontrada (use uma lista do Word ou comece os passos com '1.').")
     exit(1)
 
+# 1.1) Cada frase (terminada em ponto) de cada passo vira uma atividade
+atividades = []
+for passo in etapas:
+    frases = re.split(r'(?<=[.!?])\s+', passo)    # corta nos espaços logo depois de . ! ou ?
+    for frase in frases:
+        if frase.strip():
+            atividades.append(frase.strip())
+
 
 # 2) Rótulo curto para a caixa (padrão BPMN: ação curta, não a frase inteira)
 def rotulo(texto, max_palavras=6):
-    parte = re.split(r'[,;:.]', texto)[0]       # corta na 1ª vírgula, ; : ou .
-    palavras = parte.split()[:max_palavras]     # no máximo 6 palavras
+    pedacos = re.split(r'[,;:.]', texto)
+    parte = pedacos[0]
+    juntou = False
+    i = 1
+    while len(parte.split()) < 6 and i < len(pedacos) and pedacos[i].strip():
+        parte += "," + pedacos[i]               # começo curto demais ("Se aprovar"): junta o próximo pedaço
+        juntou = True
+        i += 1
+
+    palavras = parte.split()
+    if juntou:
+        limite = max_palavras + 3               # condição + ação: precisa de mais espaço
+    elif len(palavras) <= max_palavras + 2:
+        limite = len(palavras)                  # frase curta: fica inteira
+    else:
+        limite = max_palavras                   # frase longa: só o começo
+    palavras = palavras[:limite]
+
     soltas = {"a", "o", "as", "os", "de", "da", "do", "das", "dos", "no", "na",
               "nos", "nas", "em", "e", "ou", "para", "por", "com", "ao", "um", "uma"}
-    while len(palavras) > 1 and palavras[-1].lower() in soltas:
-        palavras.pop()                          # tira palavra solta no final ("...sala no")
-    return " ".join(palavras).rstrip(".")
+    while len(palavras) > 1 and palavras[-1].lower().strip(",") in soltas:
+        palavras.pop()                          # tira palavra solta no final
+    return " ".join(palavras).rstrip(",.")
 
-
-# Como o mapeamento e bruto ele so vai ligando o inicio com as atividades ate o final 0 --== 0
-# e vai decidindo tambem seu tamanho de inicio e atividades e o fim
+# 3) Montar os nós em fila e calcular o desenho
+# Como o mapeamento é bruto, ele só liga o início às atividades até o fim
+# e decide o tamanho do início, das atividades e do fim
 nome_processo = os.path.splitext(os.path.basename(arquivo))[0]
 nos = [("Inicio", "startEvent", "Início", 36, "")]
-nos += [(f"Etapa_{i}", "task", rotulo(t), 120, t) for i, t in enumerate(etapas, 1)]
+nos += [(f"Etapa_{i}", "task", rotulo(t), 120, t) for i, t in enumerate(atividades, 1)]
 nos += [("Fim", "endEvent", "Fim", 36, "")]
 
 processo, formas, setas = "", "", ""
@@ -117,4 +140,4 @@ xml = f'''<?xml version="1.0" encoding="UTF-8"?>
 saida = arquivo.rsplit(".", 1)[0] + ".bpmn"
 with open(saida, "w", encoding="utf-8") as f:
     f.write(xml)
-print(f"Sucesso: {len(etapas)} etapas -> {saida}")
+    print(f"Sucesso: {len(atividades)} atividades -> {saida}")
