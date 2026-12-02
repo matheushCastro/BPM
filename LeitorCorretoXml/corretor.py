@@ -1,14 +1,15 @@
-"""Corrige um XML BPMN bruto usando o Gemini e valida o resultado."""
+
 import os
 import re
 import sys
+import time
 from collections import Counter, defaultdict
 from itertools import combinations
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
 from google import genai
-import time
+
 
 # ---------- Constantes ----------
 NS_BPMN = "http://www.omg.org/spec/BPMN/20100524/MODEL"
@@ -26,7 +27,6 @@ ESPERAS_EM_SEGUNDOS = (5, 15, 30)  # tempo de espera a cada vez que o modelo est
 CONTADORES_DO_RESUMO = {
     "raias": "lane", "tarefas": "task", "decisões": "exclusiveGateway",
     "fins": "endEvent", "setas": "sequenceFlow",
-
 }
 
 PROMPT = """Você é especialista em mapeamento de processos com BPMN 2.0.
@@ -70,10 +70,13 @@ APRESENTAÇÃO
 
 
 # ---------- Utilidades de XML ----------
+
+# Monta o nome completo de um elemento XML, juntando o namespace BPMN com o nome do elemento.
+# Isso permite que o Python identifique corretamente os elementos dentro do XML.
 def _tag(nome: str, namespace: str = NS_BPMN) -> str:
     return f"{{{namespace}}}{nome}"
 
-
+# Mapeia cada elemento do processo (tarefa, evento ou gateway) pelo seu id e tipo.
 def _nos(raiz: ET.Element) -> dict[str, str]:
     """Mapeia id -> tipo para tarefas, eventos e gateways."""
     return {el.get("id"): tipo for tipo in TIPOS_DE_NO for el in raiz.iter(_tag(tipo))}
@@ -93,11 +96,12 @@ def remover_desenho(xml: str) -> str:
 
 
 # ---------- Validação (cada função verifica uma coisa só) ----------
+#	Verifica a existência dos eventos inicial e final.
 def erros_de_inicio_e_fim(raiz: ET.Element) -> list[str]:
     tipos = set(_nos(raiz).values())
     return [] if {"startEvent", "endEvent"} <= tipos else ["Falta startEvent ou endEvent."]
 
-
+#Verifica se as referências dos fluxos apontam para elementos existentes.
 def erros_de_referencia(raiz: ET.Element) -> list[str]:
     ids = {el.get("id") for el in raiz.iter() if el.get("id")}
     erros = []
@@ -107,7 +111,7 @@ def erros_de_referencia(raiz: ET.Element) -> list[str]:
                 erros.append(f"{fluxo.get('id')}: referência '{ref}' não existe.")
     return erros
 
-
+#	Verifica a quantidade de entradas e saídas e os rótulos das decisões.
 def _erros_do_gateway(id_: str, n_entradas: int, saidas: list[ET.Element]) -> list[str]:
     erros = []
     if n_entradas + len(saidas) < 3:
@@ -116,7 +120,7 @@ def _erros_do_gateway(id_: str, n_entradas: int, saidas: list[ET.Element]) -> li
         erros.append(f"{id_}: saída de decisão sem rótulo (Sim/Não).")
     return erros
 
-
+#	Verifica as conexões de cada tipo de elemento BPMN.
 def _erros_do_no(id_: str, tipo: str, n_entradas: int, saidas: list[ET.Element]) -> list[str]:
     n_saidas = len(saidas)
     if tipo == "startEvent" and (n_entradas or not n_saidas):
@@ -129,7 +133,7 @@ def _erros_do_no(id_: str, tipo: str, n_entradas: int, saidas: list[ET.Element])
         return _erros_do_gateway(id_, n_entradas, saidas)
     return []
 
-
+#	Identifica elementos sem as conexões necessárias.
 def erros_de_conexao(raiz: ET.Element) -> list[str]:
     entradas, saidas = Counter(), defaultdict(list)
     for fluxo in _fluxos(raiz):
@@ -141,13 +145,13 @@ def erros_de_conexao(raiz: ET.Element) -> list[str]:
         erros += _erros_do_no(id_, tipo, entradas[id_], saidas[id_])
     return erros
 
-
+#   Verifica se os elementos possuem representação gráfica.
 def erros_de_desenho(raiz: ET.Element) -> list[str]:
     desenhados = {el.get("bpmnElement") for el in raiz.iter() if el.get("bpmnElement")}
     ids = list(_nos(raiz)) + [f.get("id") for f in _fluxos(raiz)]
     return [f"{id_} sem desenho (BPMNShape/BPMNEdge)." for id_ in ids if id_ not in desenhados]
 
-
+#	Verifica se cada elemento está associado a exatamente uma raia.
 def erros_de_raia(raiz: ET.Element) -> list[str]:
     referencias = Counter((r.text or "").strip() for r in raiz.iter(_tag("flowNodeRef")))
     if not referencias:
@@ -155,7 +159,7 @@ def erros_de_raia(raiz: ET.Element) -> list[str]:
     return [f"{id_} deve estar em exatamente uma raia (está em {referencias[id_]})."
             for id_ in _nos(raiz) if referencias[id_] != 1]
 
-
+# Guarda a posição e o tamanho de cada elemento desenhado.
 def _caixas(raiz: ET.Element, ids) -> dict[str, tuple[float, ...]]:
     caixas = {}
     for forma in raiz.iter(_tag("BPMNShape", NS_BPMNDI)):
@@ -171,13 +175,13 @@ def _se_sobrepoem(a: tuple, b: tuple) -> bool:
     bx, by, largura_b, altura_b = b
     return ax < bx + largura_b and bx < ax + largura_a and ay < by + altura_b and by < ay + altura_a
 
-
+#	Identifica elementos gráficos que ocupam áreas sobrepostas.
 def erros_de_sobreposicao(raiz: ET.Element) -> list[str]:
     caixas = _caixas(raiz, _nos(raiz))
     return [f"{a} e {b} se sobrepõem."
             for a, b in combinations(caixas, 2) if _se_sobrepoem(caixas[a], caixas[b])]
 
-
+#	Verifica se existem condições no texto sem gateways correspondentes.
 def erros_de_decisao(raiz: ET.Element) -> list[str]:
     tem_condicao = any((d.text or "").strip().lower().startswith(PALAVRAS_DE_CONDICAO)
                        for d in raiz.iter(_tag("documentation")))
@@ -192,7 +196,7 @@ VERIFICACOES = (
     erros_de_desenho, erros_de_raia, erros_de_sobreposicao, erros_de_decisao,
 )
 
-
+#	Executa todas as verificações e reúne os erros encontrados.
 def validar(xml: str) -> list[str]:
     """Devolve a lista de erros encontrados (vazia = XML aceito)."""
     try:
@@ -243,6 +247,7 @@ def pedir_correcao(client: genai.Client, modelo: str, xml: str, erros: list[str]
     resposta = client.models.generate_content(model=modelo, contents=prompt)
     return limpar_resposta(resposta.text)
 
+
 def _esta_sobrecarregado(erro: Exception) -> bool:
     return "503" in str(erro) or "UNAVAILABLE" in str(erro)
 
@@ -269,9 +274,10 @@ def corrigir_xml(xml_bruto: str) -> str | None:
     xml_enviado = remover_desenho(xml_bruto)
     erros: list[str] = []
     for modelo in modelos:
+        print(f"Tentando {modelo}...")
         for _ in range(TENTATIVAS_POR_MODELO):
             try:
-                xml = pedir_correcao(client, modelo, xml_enviado, erros)
+                xml = pedir_correcao_com_espera(client, modelo, xml_enviado, erros)
             except Exception as erro:
                 print(f"[{modelo}] falhou: {erro}")
                 break  # passa para o próximo modelo
