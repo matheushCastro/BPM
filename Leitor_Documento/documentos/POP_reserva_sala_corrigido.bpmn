@@ -7,304 +7,250 @@
                   id="Definitions_1"
                   targetNamespace="http://bpmn.io/schema/bpmn">
   <bpmn:collaboration id="Collaboration_1">
-    <bpmn:participant id="Pool_1" name="POP Reserva de Sala" processRef="Process_1" />
+    <bpmn:participant id="Pool_1" name="POP_reserva_sala" processRef="Process_1" />
   </bpmn:collaboration>
   <bpmn:process id="Process_1" name="POP_reserva_sala" isExecutable="false">
     <bpmn:laneSet id="LaneSet_1">
       <bpmn:lane id="Lane_Solicitante" name="Solicitante">
         <bpmn:flowNodeRef>Inicio</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>Etapa_1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_1</bpmn:flowNodeRef>
       </bpmn:lane>
       <bpmn:lane id="Lane_Secretaria" name="Secretaria">
-        <bpmn:flowNodeRef>Etapa_2</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>Gateway_Disponibilidade</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>Etapa_3</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_3</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>End_Indisponivel</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>Etapa_4</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>Etapa_6</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>Etapa_7</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_4</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_6</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_7</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>End_Negado</bpmn:flowNodeRef>
       </bpmn:lane>
       <bpmn:lane id="Lane_Coordenador" name="Coordenador">
-        <bpmn:flowNodeRef>Etapa_5</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>Gateway_Aprovacao</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_5</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_2</bpmn:flowNodeRef>
       </bpmn:lane>
       <bpmn:lane id="Lane_Tecnico" name="Técnico de Laboratório">
-        <bpmn:flowNodeRef>Etapa_8</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>End_Sucesso</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_8</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Concluido</bpmn:flowNodeRef>
       </bpmn:lane>
     </bpmn:laneSet>
 
     <bpmn:startEvent id="Inicio" name="Início">
-      <bpmn:outgoing>F_Inicio_Etapa_1</bpmn:outgoing>
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
     </bpmn:startEvent>
 
-    <bpmn:task id="Etapa_1" name="Preencher formulário de requisição">
+    <bpmn:task id="Task_1" name="Preencher formulário de requisição">
       <bpmn:documentation>O solicitante preenche o formulário de requisição informando o espaço desejado, a data, o horário e a finalidade de uso.</bpmn:documentation>
-      <bpmn:incoming>F_Inicio_Etapa_1</bpmn:incoming>
-      <bpmn:outgoing>F_Etapa_1_Etapa_2</bpmn:outgoing>
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
     </bpmn:task>
 
-    <bpmn:task id="Etapa_2" name="Verificar disponibilidade">
+    <bpmn:task id="Task_2" name="Verificar disponibilidade na agenda">
       <bpmn:documentation>A secretaria recebe a requisição e verifica na agenda se o espaço está disponível na data e no horário pedidos.</bpmn:documentation>
-      <bpmn:incoming>F_Etapa_1_Etapa_2</bpmn:incoming>
-      <bpmn:outgoing>F_Etapa_2_Gateway1</bpmn:outgoing>
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
     </bpmn:task>
 
-    <bpmn:exclusiveGateway id="Gateway_Disponibilidade" name="Espaço disponível?">
-      <bpmn:incoming>F_Etapa_2_Gateway1</bpmn:incoming>
-      <bpmn:outgoing>F_Disponibilidade_Nao</bpmn:outgoing>
-      <bpmn:outgoing>F_Disponibilidade_Sim</bpmn:outgoing>
+    <bpmn:exclusiveGateway id="Gateway_1" name="Espaço disponível?">
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_Disponivel_Nao</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Disponivel_Sim</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
-    <bpmn:task id="Etapa_3" name="Informar indisponibilidade">
+    <bpmn:task id="Task_3" name="Informar indisponibilidade">
       <bpmn:documentation>Se o espaço estiver indisponível, a secretaria informa o solicitante sobre a indisponibilidade e o processo é encerrado.</bpmn:documentation>
-      <bpmn:incoming>F_Disponibilidade_Nao</bpmn:incoming>
-      <bpmn:outgoing>F_Etapa_3_End1</bpmn:outgoing>
+      <bpmn:incoming>Flow_Disponivel_Nao</bpmn:incoming>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
     </bpmn:task>
 
-    <bpmn:endEvent id="End_Indisponivel" name="Processo encerrado">
-      <bpmn:incoming>F_Etapa_3_End1</bpmn:incoming>
+    <bpmn:endEvent id="End_Indisponivel" name="Espaço indisponível">
+      <bpmn:incoming>Flow_4</bpmn:incoming>
     </bpmn:endEvent>
 
-    <bpmn:task id="Etapa_4" name="Encaminhar para aprovação">
+    <bpmn:task id="Task_4" name="Encaminhar requisição ao coordenador">
       <bpmn:documentation>Se o espaço estiver disponível, a secretaria encaminha a requisição ao coordenador para aprovação.</bpmn:documentation>
-      <bpmn:incoming>F_Disponibilidade_Sim</bpmn:incoming>
-      <bpmn:outgoing>F_Etapa_4_Etapa_5</bpmn:outgoing>
+      <bpmn:incoming>Flow_Disponivel_Sim</bpmn:incoming>
+      <bpmn:outgoing>Flow_5</bpmn:outgoing>
     </bpmn:task>
 
-    <bpmn:task id="Etapa_5" name="Analisar requisição">
+    <bpmn:task id="Task_5" name="Analisar requisição">
       <bpmn:documentation>O coordenador analisa a requisição.</bpmn:documentation>
-      <bpmn:incoming>F_Etapa_4_Etapa_5</bpmn:incoming>
-      <bpmn:outgoing>F_Etapa_5_Gateway2</bpmn:outgoing>
+      <bpmn:incoming>Flow_5</bpmn:incoming>
+      <bpmn:outgoing>Flow_6</bpmn:outgoing>
     </bpmn:task>
 
-    <bpmn:exclusiveGateway id="Gateway_Aprovacao" name="Requisição aprovada?">
-      <bpmn:incoming>F_Etapa_5_Gateway2</bpmn:incoming>
-      <bpmn:outgoing>F_Aprovacao_Sim</bpmn:outgoing>
-      <bpmn:outgoing>F_Aprovacao_Nao</bpmn:outgoing>
+    <bpmn:exclusiveGateway id="Gateway_2" name="Requisição aprovada?">
+      <bpmn:incoming>Flow_6</bpmn:incoming>
+      <bpmn:outgoing>Flow_Aprovado_Sim</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Aprovado_Nao</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
-    <bpmn:task id="Etapa_6" name="Registrar reserva e confirmar">
+    <bpmn:task id="Task_6" name="Registrar reserva e enviar confirmação">
       <bpmn:documentation>Se aprovar, a secretaria registra a reserva na agenda e envia a confirmação ao solicitante.</bpmn:documentation>
-      <bpmn:incoming>F_Aprovacao_Sim</bpmn:incoming>
-      <bpmn:outgoing>F_Etapa_6_Etapa_8</bpmn:outgoing>
+      <bpmn:incoming>Flow_Aprovado_Sim</bpmn:incoming>
+      <bpmn:outgoing>Flow_8</bpmn:outgoing>
     </bpmn:task>
 
-    <bpmn:task id="Etapa_7" name="Informar recusa ao solicitante">
+    <bpmn:task id="Task_7" name="Informar solicitação negada">
       <bpmn:documentation>Se negar, a secretaria informa o solicitante e o processo é encerrado.</bpmn:documentation>
-      <bpmn:incoming>F_Aprovacao_Nao</bpmn:incoming>
-      <bpmn:outgoing>F_Etapa_7_End2</bpmn:outgoing>
+      <bpmn:incoming>Flow_Aprovado_Nao</bpmn:incoming>
+      <bpmn:outgoing>Flow_7</bpmn:outgoing>
     </bpmn:task>
 
-    <bpmn:endEvent id="End_Negado" name="Processo encerrado">
-      <bpmn:incoming>F_Etapa_7_End2</bpmn:incoming>
+    <bpmn:endEvent id="End_Negado" name="Reserva negada">
+      <bpmn:incoming>Flow_7</bpmn:incoming>
     </bpmn:endEvent>
 
-    <bpmn:task id="Etapa_8" name="Preparar espaço e liberar chave">
+    <bpmn:task id="Task_8" name="Preparar espaço e liberar chave">
       <bpmn:documentation>No dia da reserva, o técnico de laboratório prepara o espaço e libera a chave ao solicitante.</bpmn:documentation>
-      <bpmn:incoming>F_Etapa_6_Etapa_8</bpmn:incoming>
-      <bpmn:outgoing>F_Etapa_8_End3</bpmn:outgoing>
+      <bpmn:incoming>Flow_8</bpmn:incoming>
+      <bpmn:outgoing>Flow_9</bpmn:outgoing>
     </bpmn:task>
 
-    <bpmn:endEvent id="End_Sucesso" name="Reserva concluída">
-      <bpmn:documentation>O processo termina com a reserva concluída.</bpmn:documentation>
-      <bpmn:incoming>F_Etapa_8_End3</bpmn:incoming>
+    <bpmn:endEvent id="End_Concluido" name="Reserva concluída">
+      <bpmn:incoming>Flow_9</bpmn:incoming>
     </bpmn:endEvent>
 
-    <bpmn:sequenceFlow id="F_Inicio_Etapa_1" sourceRef="Inicio" targetRef="Etapa_1" />
-    <bpmn:sequenceFlow id="F_Etapa_1_Etapa_2" sourceRef="Etapa_1" targetRef="Etapa_2" />
-    <bpmn:sequenceFlow id="F_Etapa_2_Gateway1" sourceRef="Etapa_2" targetRef="Gateway_Disponibilidade" />
-    <bpmn:sequenceFlow id="F_Disponibilidade_Nao" name="Não" sourceRef="Gateway_Disponibilidade" targetRef="Etapa_3" />
-    <bpmn:sequenceFlow id="F_Etapa_3_End1" sourceRef="Etapa_3" targetRef="End_Indisponivel" />
-    <bpmn:sequenceFlow id="F_Disponibilidade_Sim" name="Sim" sourceRef="Gateway_Disponibilidade" targetRef="Etapa_4" />
-    <bpmn:sequenceFlow id="F_Etapa_4_Etapa_5" sourceRef="Etapa_4" targetRef="Etapa_5" />
-    <bpmn:sequenceFlow id="F_Etapa_5_Gateway2" sourceRef="Etapa_5" targetRef="Gateway_Aprovacao" />
-    <bpmn:sequenceFlow id="F_Aprovacao_Sim" name="Sim" sourceRef="Gateway_Aprovacao" targetRef="Etapa_6" />
-    <bpmn:sequenceFlow id="F_Aprovacao_Nao" name="Não" sourceRef="Gateway_Aprovacao" targetRef="Etapa_7" />
-    <bpmn:sequenceFlow id="F_Etapa_7_End2" sourceRef="Etapa_7" targetRef="End_Negado" />
-    <bpmn:sequenceFlow id="F_Etapa_6_Etapa_8" sourceRef="Etapa_6" targetRef="Etapa_8" />
-    <bpmn:sequenceFlow id="F_Etapa_8_End3" sourceRef="Etapa_8" targetRef="End_Sucesso" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Inicio" targetRef="Task_1" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_1" targetRef="Task_2" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_2" targetRef="Gateway_1" />
+    <bpmn:sequenceFlow id="Flow_Disponivel_Nao" name="Não" sourceRef="Gateway_1" targetRef="Task_3" />
+    <bpmn:sequenceFlow id="Flow_Disponivel_Sim" name="Sim" sourceRef="Gateway_1" targetRef="Task_4" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_3" targetRef="End_Indisponivel" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_4" targetRef="Task_5" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_5" targetRef="Gateway_2" />
+    <bpmn:sequenceFlow id="Flow_Aprovado_Sim" name="Sim" sourceRef="Gateway_2" targetRef="Task_6" />
+    <bpmn:sequenceFlow id="Flow_Aprovado_Nao" name="Não" sourceRef="Gateway_2" targetRef="Task_7" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Task_7" targetRef="End_Negado" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Task_6" targetRef="Task_8" />
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="Task_8" targetRef="End_Concluido" />
   </bpmn:process>
 
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
     <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
       <bpmndi:BPMNShape id="Pool_1_di" bpmnElement="Pool_1" isHorizontal="true">
-        <dc:Bounds x="160" y="80" width="1330" height="620" />
+        <dc:Bounds x="80" y="50" width="1250" height="820" />
       </bpmndi:BPMNShape>
-
       <bpmndi:BPMNShape id="Lane_Solicitante_di" bpmnElement="Lane_Solicitante" isHorizontal="true">
-        <dc:Bounds x="190" y="80" width="1300" height="120" />
+        <dc:Bounds x="110" y="50" width="1220" height="180" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Lane_Secretaria_di" bpmnElement="Lane_Secretaria" isHorizontal="true">
-        <dc:Bounds x="190" y="200" width="1300" height="220" />
+        <dc:Bounds x="110" y="230" width="1220" height="280" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Lane_Coordenador_di" bpmnElement="Lane_Coordenador" isHorizontal="true">
-        <dc:Bounds x="190" y="420" width="1300" height="140" />
+        <dc:Bounds x="110" y="510" width="1220" height="180" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Lane_Tecnico_di" bpmnElement="Lane_Tecnico" isHorizontal="true">
-        <dc:Bounds x="190" y="560" width="1300" height="140" />
+        <dc:Bounds x="110" y="690" width="1220" height="180" />
       </bpmndi:BPMNShape>
 
       <bpmndi:BPMNShape id="Inicio_di" bpmnElement="Inicio">
-        <dc:Bounds x="222" y="122" width="36" height="36" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="227" y="165" width="26" height="14" />
-        </bpmndi:BPMNLabel>
+        <dc:Bounds x="160" y="122" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_1_di" bpmnElement="Task_1">
+        <dc:Bounds x="240" y="100" width="100" height="80" />
       </bpmndi:BPMNShape>
 
-      <bpmndi:BPMNShape id="Etapa_1_di" bpmnElement="Etapa_1">
-        <dc:Bounds x="300" y="100" width="110" height="80" />
+      <bpmndi:BPMNShape id="Task_2_di" bpmnElement="Task_2">
+        <dc:Bounds x="380" y="330" width="100" height="80" />
       </bpmndi:BPMNShape>
-
-      <bpmndi:BPMNShape id="Etapa_2_di" bpmnElement="Etapa_2">
-        <dc:Bounds x="460" y="270" width="110" height="80" />
+      <bpmndi:BPMNShape id="Gateway_1_di" bpmnElement="Gateway_1" isMarkerVisible="true">
+        <dc:Bounds x="520" y="345" width="50" height="50" />
       </bpmndi:BPMNShape>
-
-      <bpmndi:BPMNShape id="Gateway_Disponibilidade_di" bpmnElement="Gateway_Disponibilidade" isMarkerVisible="true">
-        <dc:Bounds x="610" y="285" width="50" height="50" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="582" y="260" width="105" height="14" />
-        </bpmndi:BPMNLabel>
+      <bpmndi:BPMNShape id="Task_3_di" bpmnElement="Task_3">
+        <dc:Bounds x="610" y="250" width="100" height="80" />
       </bpmndi:BPMNShape>
-
-      <bpmndi:BPMNShape id="Etapa_3_di" bpmnElement="Etapa_3">
-        <dc:Bounds x="710" y="215" width="110" height="70" />
-      </bpmndi:BPMNShape>
-
       <bpmndi:BPMNShape id="End_Indisponivel_di" bpmnElement="End_Indisponivel">
-        <dc:Bounds x="860" y="232" width="36" height="36" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="855" y="275" width="48" height="27" />
-        </bpmndi:BPMNLabel>
+        <dc:Bounds x="760" y="272" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_4_di" bpmnElement="Task_4">
+        <dc:Bounds x="610" y="370" width="100" height="80" />
       </bpmndi:BPMNShape>
 
-      <bpmndi:BPMNShape id="Etapa_4_di" bpmnElement="Etapa_4">
-        <dc:Bounds x="710" y="320" width="110" height="70" />
+      <bpmndi:BPMNShape id="Task_5_di" bpmnElement="Task_5">
+        <dc:Bounds x="750" y="560" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_2_di" bpmnElement="Gateway_2" isMarkerVisible="true">
+        <dc:Bounds x="890" y="575" width="50" height="50" />
       </bpmndi:BPMNShape>
 
-      <bpmndi:BPMNShape id="Etapa_5_di" bpmnElement="Etapa_5">
-        <dc:Bounds x="860" y="450" width="110" height="80" />
+      <bpmndi:BPMNShape id="Task_6_di" bpmnElement="Task_6">
+        <dc:Bounds x="980" y="310" width="100" height="80" />
       </bpmndi:BPMNShape>
-
-      <bpmndi:BPMNShape id="Gateway_Aprovacao_di" bpmnElement="Gateway_Aprovacao" isMarkerVisible="true">
-        <dc:Bounds x="1010" y="465" width="50" height="50" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="1006" y="522" width="59" height="27" />
-        </bpmndi:BPMNLabel>
+      <bpmndi:BPMNShape id="Task_7_di" bpmnElement="Task_7">
+        <dc:Bounds x="980" y="430" width="100" height="80" />
       </bpmndi:BPMNShape>
-
-      <bpmndi:BPMNShape id="Etapa_6_di" bpmnElement="Etapa_6">
-        <dc:Bounds x="1110" y="215" width="110" height="70" />
-      </bpmndi:BPMNShape>
-
-      <bpmndi:BPMNShape id="Etapa_7_di" bpmnElement="Etapa_7">
-        <dc:Bounds x="1110" y="320" width="110" height="70" />
-      </bpmndi:BPMNShape>
-
       <bpmndi:BPMNShape id="End_Negado_di" bpmnElement="End_Negado">
-        <dc:Bounds x="1260" y="337" width="36" height="36" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="1255" y="380" width="48" height="27" />
-        </bpmndi:BPMNLabel>
+        <dc:Bounds x="1120" y="452" width="36" height="36" />
       </bpmndi:BPMNShape>
 
-      <bpmndi:BPMNShape id="Etapa_8_di" bpmnElement="Etapa_8">
-        <dc:Bounds x="1260" y="590" width="110" height="80" />
+      <bpmndi:BPMNShape id="Task_8_di" bpmnElement="Task_8">
+        <dc:Bounds x="1120" y="740" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Concluido_di" bpmnElement="End_Concluido">
+        <dc:Bounds x="1260" y="762" width="36" height="36" />
       </bpmndi:BPMNShape>
 
-      <bpmndi:BPMNShape id="End_Sucesso_di" bpmnElement="End_Sucesso">
-        <dc:Bounds x="1410" y="612" width="36" height="36" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="1384" y="655" width="90" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-
-      <bpmndi:BPMNEdge id="F_Inicio_Etapa_1_di" bpmnElement="F_Inicio_Etapa_1">
-        <di:waypoint x="258" y="140" />
-        <di:waypoint x="300" y="140" />
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
+        <di:waypoint x="196" y="140" />
+        <di:waypoint x="240" y="140" />
       </bpmndi:BPMNEdge>
-
-      <bpmndi:BPMNEdge id="F_Etapa_1_Etapa_2_di" bpmnElement="F_Etapa_1_Etapa_2">
-        <di:waypoint x="410" y="140" />
-        <di:waypoint x="435" y="140" />
-        <di:waypoint x="435" y="310" />
-        <di:waypoint x="460" y="310" />
+      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
+        <di:waypoint x="340" y="140" />
+        <di:waypoint x="340" y="370" />
+        <di:waypoint x="380" y="370" />
       </bpmndi:BPMNEdge>
-
-      <bpmndi:BPMNEdge id="F_Etapa_2_Gateway1_di" bpmnElement="F_Etapa_2_Gateway1">
-        <di:waypoint x="570" y="310" />
-        <di:waypoint x="610" y="310" />
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
+        <di:waypoint x="480" y="370" />
+        <di:waypoint x="520" y="370" />
       </bpmndi:BPMNEdge>
-
-      <bpmndi:BPMNEdge id="F_Disponibilidade_Nao_di" bpmnElement="F_Disponibilidade_Nao">
-        <di:waypoint x="635" y="285" />
-        <di:waypoint x="635" y="250" />
-        <di:waypoint x="710" y="250" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="640" y="265" width="21" height="14" />
-        </bpmndi:BPMNLabel>
+      <bpmndi:BPMNEdge id="Flow_Disponivel_Nao_di" bpmnElement="Flow_Disponivel_Nao">
+        <di:waypoint x="545" y="345" />
+        <di:waypoint x="545" y="290" />
+        <di:waypoint x="610" y="290" />
       </bpmndi:BPMNEdge>
-
-      <bpmndi:BPMNEdge id="F_Etapa_3_End1_di" bpmnElement="F_Etapa_3_End1">
-        <di:waypoint x="820" y="250" />
-        <di:waypoint x="860" y="250" />
+      <bpmndi:BPMNEdge id="Flow_Disponivel_Sim_di" bpmnElement="Flow_Disponivel_Sim">
+        <di:waypoint x="570" y="370" />
+        <di:waypoint x="610" y="370" />
       </bpmndi:BPMNEdge>
-
-      <bpmndi:BPMNEdge id="F_Disponibilidade_Sim_di" bpmnElement="F_Disponibilidade_Sim">
-        <di:waypoint x="635" y="335" />
-        <di:waypoint x="635" y="355" />
-        <di:waypoint x="710" y="355" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="640" y="337" width="19" height="14" />
-        </bpmndi:BPMNLabel>
+      <bpmndi:BPMNEdge id="Flow_4_di" bpmnElement="Flow_4">
+        <di:waypoint x="710" y="290" />
+        <di:waypoint x="760" y="290" />
       </bpmndi:BPMNEdge>
-
-      <bpmndi:BPMNEdge id="F_Etapa_4_Etapa_5_di" bpmnElement="F_Etapa_4_Etapa_5">
-        <di:waypoint x="820" y="355" />
-        <di:waypoint x="840" y="355" />
-        <di:waypoint x="840" y="490" />
-        <di:waypoint x="860" y="490" />
+      <bpmndi:BPMNEdge id="Flow_5_di" bpmnElement="Flow_5">
+        <di:waypoint x="710" y="410" />
+        <di:waypoint x="730" y="410" />
+        <di:waypoint x="730" y="600" />
+        <di:waypoint x="750" y="600" />
       </bpmndi:BPMNEdge>
-
-      <bpmndi:BPMNEdge id="F_Etapa_5_Gateway2_di" bpmnElement="F_Etapa_5_Gateway2">
-        <di:waypoint x="970" y="490" />
-        <di:waypoint x="1010" y="490" />
+      <bpmndi:BPMNEdge id="Flow_6_di" bpmnElement="Flow_6">
+        <di:waypoint x="850" y="600" />
+        <di:waypoint x="890" y="600" />
       </bpmndi:BPMNEdge>
-
-      <bpmndi:BPMNEdge id="F_Aprovacao_Sim_di" bpmnElement="F_Aprovacao_Sim">
-        <di:waypoint x="1035" y="465" />
-        <di:waypoint x="1035" y="250" />
-        <di:waypoint x="1110" y="250" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="1041" y="355" width="19" height="14" />
-        </bpmndi:BPMNLabel>
+      <bpmndi:BPMNEdge id="Flow_Aprovado_Sim_di" bpmnElement="Flow_Aprovado_Sim">
+        <di:waypoint x="915" y="575" />
+        <di:waypoint x="915" y="350" />
+        <di:waypoint x="980" y="350" />
       </bpmndi:BPMNEdge>
-
-      <bpmndi:BPMNEdge id="F_Aprovacao_Nao_di" bpmnElement="F_Aprovacao_Nao">
-        <di:waypoint x="1035" y="465" />
-        <di:waypoint x="1035" y="355" />
-        <di:waypoint x="1110" y="355" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="1040" y="410" width="21" height="14" />
-        </bpmndi:BPMNLabel>
+      <bpmndi:BPMNEdge id="Flow_Aprovado_Nao_di" bpmnElement="Flow_Aprovado_Nao">
+        <di:waypoint x="940" y="600" />
+        <di:waypoint x="960" y="600" />
+        <di:waypoint x="960" y="470" />
+        <di:waypoint x="980" y="470" />
       </bpmndi:BPMNEdge>
-
-      <bpmndi:BPMNEdge id="F_Etapa_7_End2_di" bpmnElement="F_Etapa_7_End2">
-        <di:waypoint x="1220" y="355" />
-        <di:waypoint x="1260" y="355" />
+      <bpmndi:BPMNEdge id="Flow_7_di" bpmnElement="Flow_7">
+        <di:waypoint x="1080" y="470" />
+        <di:waypoint x="1120" y="470" />
       </bpmndi:BPMNEdge>
-
-      <bpmndi:BPMNEdge id="F_Etapa_6_Etapa_8_di" bpmnElement="F_Etapa_6_Etapa_8">
-        <di:waypoint x="1220" y="250" />
-        <di:waypoint x="1240" y="250" />
-        <di:waypoint x="1240" y="630" />
-        <di:waypoint x="1260" y="630" />
+      <bpmndi:BPMNEdge id="Flow_8_di" bpmnElement="Flow_8">
+        <di:waypoint x="1080" y="350" />
+        <di:waypoint x="1100" y="350" />
+        <di:waypoint x="1100" y="780" />
+        <di:waypoint x="1120" y="780" />
       </bpmndi:BPMNEdge>
-
-      <bpmndi:BPMNEdge id="F_Etapa_8_End3_di" bpmnElement="F_Etapa_8_End3">
-        <di:waypoint x="1370" y="630" />
-        <di:waypoint x="1410" y="630" />
+      <bpmndi:BPMNEdge id="Flow_9_di" bpmnElement="Flow_9">
+        <di:waypoint x="1220" y="780" />
+        <di:waypoint x="1260" y="780" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
