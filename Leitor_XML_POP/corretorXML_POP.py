@@ -1,9 +1,11 @@
 import re
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
 from docx import Document
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 
 MODELOS = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
 
@@ -123,11 +125,6 @@ def refazer_bpmn_com_ia(texto_pop: str, xml_bruto: str, max_tentativas: int = 3)
 
     for tentativa in range(1, max_tentativas + 1):
         print(f"Tentativa {tentativa}...")
-        resposta = client.models.generate_content(
-            model=MODELO,
-            contents=prompt,
-            config=types.GenerateContentConfig(temperature=0.1),
-        )
         xml = limpar_xml_resposta(pedir_ao_gemini(client, prompt))
 
         try:
@@ -147,6 +144,18 @@ def refazer_bpmn_com_ia(texto_pop: str, xml_bruto: str, max_tentativas: int = 3)
 def pedir_caminho(mensagem: str) -> Path:
     return Path(input(mensagem).strip().strip("\"'"))
 
+def identificar_xml(xml: str, caminho_pop: Path, caminho_bruto: Path) -> str:
+    """Adiciona um comentário dizendo como o XML foi gerado."""
+    texto = f"Corrigido com IA a partir do XML bruto ({caminho_bruto.name}) e do POP ({caminho_pop.name})"
+    texto = texto.replace("--", "-")  # "--" é proibido em comentário XML
+    comentario = f"<!-- {texto} -->"
+
+    # A declaração <?xml ...?> precisa continuar na primeira linha
+    if xml.startswith("<?xml"):
+        fim = xml.index("?>") + 2
+        return f"{xml[:fim]}\n{comentario}{xml[fim:]}"
+    return f"{comentario}\n{xml}"
+
 
 if __name__ == "__main__":
     caminho_pop = pedir_caminho("Caminho do POP (.docx): ")
@@ -155,8 +164,10 @@ if __name__ == "__main__":
     texto_pop = extrair_texto_pop(caminho_pop)
     xml_bruto = caminho_bruto.read_text(encoding="utf-8")
 
+    # 1º a IA corrige, 2º o XML recebe a identificação
     xml_corrigido = refazer_bpmn_com_ia(texto_pop, xml_bruto)
+    xml_corrigido = identificar_xml(xml_corrigido, caminho_pop, caminho_bruto)
 
-    saida = caminho_bruto.with_name(f"{caminho_bruto.stem}_corrigido.bpmn")
+    saida = caminho_bruto.with_name(f"{caminho_bruto.stem}_corrigido_IA.bpmn")
     saida.write_text(xml_corrigido, encoding="utf-8")
     print(f"Salvo em: {saida}")
