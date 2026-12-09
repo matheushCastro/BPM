@@ -5,195 +5,158 @@ from docx import Document
 from google import genai
 from google.genai import types
 
+MODELOS = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
+
+
+def pedir_ao_gemini(client, prompt: str) -> str:
+    """Tenta cada modelo da lista até um responder."""
+    for modelo in MODELOS:
+        try:
+            print(f"Usando {modelo}...")
+            resposta = client.models.generate_content(
+                model=modelo,
+                contents=prompt,
+                config=types.GenerateContentConfig(temperature=0.1),
+            )
+            return resposta.text
+        except errors.APIError as erro:
+            if erro.code not in (404, 429, 500, 503):
+                raise
+            print(f"{modelo} falhou (erro {erro.code}).")
+            time.sleep(5)
+
+    raise RuntimeError("Nenhum modelo respondeu. Tente de novo em alguns minutos.")
 
 def extrair_texto_pop(caminho_docx: str | Path) -> str:
-    """Extrai parágrafos e tabelas de um documento POP (.docx) em texto estruturado."""
+    """Extrai parágrafos e tabelas de um POP (.docx)."""
     doc = Document(str(caminho_docx))
-    partes: list[str] = []
-
-    for paragrafo in doc.paragraphs:
-        texto = paragrafo.text.strip()
-        if texto:
-            partes.append(texto)
+    partes = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
 
     for indice, tabela in enumerate(doc.tables, start=1):
         partes.append(f"\n--- Tabela {indice} ---")
         for linha in tabela.rows:
-            celulas = [
-                re.sub(r"\s+", " ", celula.text.strip())
-                for celula in linha.cells
-            ]
+            celulas = [re.sub(r"\s+", " ", c.text.strip()) for c in linha.cells]
             partes.append(" | ".join(celulas))
 
     return "\n".join(partes)
 
 
 def limpar_xml_resposta(texto_resposta: str) -> str:
-    """Remove cercas Markdown caso o modelo inclua ```xml ... ``` na resposta."""
+    """Remove as cercas ```xml ... ``` se o modelo as incluir."""
     limpo = (texto_resposta or "").strip()
     if limpo.startswith("```"):
-        linhas = limpo.splitlines()
-        if len(linhas) >= 2:
-            limpo = "\n".join(linhas[1:-1]).strip()
+        limpo = "\n".join(limpo.splitlines()[1:-1]).strip()
     return limpo
 
 
 def validar_bpmn_xml(xml_str: str) -> ET.Element:
-    """
-    Valida sintaxe XML e checa integridade básica de IDs e referências cruzadas
-    (sourceRef, targetRef, bpmnElement) em um BPMN 2.0 XML.
-    """
-    raiz = ET.fromstring(xml_str)
-
-    ids_existentes: set[str] = set()
-    ids_duplicados: list[str] = []
-    referencias: list[tuple[str, str, str]] = []
-
-    atributos_ref = {"sourceRef", "targetRef", "bpmnElement"}
+    """Confere a sintaxe, IDs duplicados e referências quebradas."""
+    raiz = ET.fromstring(xml_str.encode("utf-8"))
+    ids: set[str] = set()
 
     for elem in raiz.iter():
-        elem_id = elem.attrib.get("id")
+        elem_id = elem.get("id")
         if elem_id:
-            if elem_id in ids_existentes:
-                ids_duplicados.append(elem_id)
-            ids_existentes.add(elem_id)
+            if elem_id in ids:
+                raise ValueError(f"ID duplicado: {elem_id}")
+            ids.add(elem_id)
 
-        for attr, valor in elem.attrib.items():
-            attr_local = attr.split("}")[-1]
-            if attr_local in atributos_ref and valor:
-                referencias.append((elem.tag.split("}")[-1], attr_local, valor))
-
-    if ids_duplicados:
-        raise ValueError(f"IDs duplicados encontrados no BPMN XML: {ids_duplicados}")
-
-    refs_quebradas = [
-        f"{tag}.{attr}='{alvo}'"
-        for tag, attr, alvo in referencias
-        if alvo not in ids_existentes
-    ]
-    if refs_quebradas:
-        raise ValueError(
-            "Referências BPMN quebradas (apontam para ID inexistente): "
-            + ", ".join(refs_quebradas)
-        )
+    for elem in raiz.iter():
+        for atributo in ("sourceRef", "targetRef", "bpmnElement"):
+            alvo = elem.get(atributo)
+            if alvo and alvo not in ids:
+                raise ValueError(f"Referência quebrada: {atributo}='{alvo}'")
 
     return raiz
 
 
-def construir_prompt_bpmn(texto_pop: str, xml_bruto: str, politica_diagrama: str) -> str:
-    """Monta o prompt rigoroso para atualizar ou refazer um BPMN 2.0 XML."""
+def validar_processo(raiz: ET.Element) -> None:
+    """Confere início, fim, desenho e nomes das decisões."""
+    def buscar(nome):
+        return [e for e in raiz.iter() if e.tag.split("}")[-1] == nome]
+
+    if not buscar("startEvent") or not buscar("endEvent"):
+        raise ValueError("Falta evento de início ou de fim.")
+
+    desenhados = {e.get("bpmnElement") for e in buscar("BPMNShape") + buscar("BPMNEdge")}
+    tipos = ["startEvent", "endEvent", "task", "userTask", "serviceTask",
+             "manualTask", "exclusiveGateway", "sequenceFlow", "lane"]
+    sem_desenho = [e.get("id") for t in tipos for e in buscar(t) if e.get("id") not in desenhados]
+    if sem_desenho:
+        raise ValueError(f"Elementos sem desenho: {sem_desenho}")
+
+    fluxos = buscar("sequenceFlow")
+    for gateway in buscar("exclusiveGateway"):
+        saidas = [f for f in fluxos if f.get("sourceRef") == gateway.get("id")]
+        if len(saidas) >= 2 and not all(f.get("name") for f in saidas):
+            raise ValueError(f"Saídas sem nome no gateway {gateway.get('id')}")
+
+
+def construir_prompt_bpmn(texto_pop: str, xml_bruto: str) -> str:
     return f"""
-Você é um especialista em modelagem de processos BPMN 2.0 e transformação de Procedimentos Operacionais Padrão (POPs) em XML BPMN.
+Você é um especialista em BPMN 2.0.
+O TEXTO DO POP é a fonte da verdade. O XML BRUTO é só um rascunho: reorganize, crie ou remova elementos.
 
-Sua tarefa é atualizar ou refazer o BPMN XML de referência com base no TEXTO DO POP fornecido, preservando rigorosamente a estrutura, os namespaces e as referências do XML.
-
-REGRAS OBRIGATÓRIAS:
-1. NAMESPACES E CABEÇALHO:
-   - Preserve exatamente os mesmos namespaces (xmlns:...), prefixos e atributos raiz do XML de referência (ex.: definitions, targetNamespace, exporter, exporterVersion).
-   - Não altere os prefixos existentes nem crie prefixos inconsistentes.
-
-2. IDs E REFERÊNCIAS:
-   - Todo elemento relevante deve ter um `id` XML único e válido (sem espaços ou caracteres especiais).
-   - Nunca deixe `sourceRef`, `targetRef` ou `bpmnElement` apontando para um `id` inexistente.
-   - Quando um elemento existente no XML bruto continuar existindo no POP, mantenha seu `id` original sempre que possível.
-   - Todo `sequenceFlow` deve ter `sourceRef` e `targetRef` válidos e consistentes com `incoming` e `outgoing` nos respectivos nós.
-
-3. FLUXO E LÓGICA DO POP:
-   - Represente fielmente evento de início (`startEvent`), sequência (`sequenceFlow`), decisões exclusivas/paralelas (`exclusiveGateway`, `parallelGateway`), tarefas (`task`, `userTask`, `serviceTask` conforme o contexto) e evento(s) de fim (`endEvent`).
-   - Se houver raias/participantes (`participant`, `laneSet`, `lane`), mantenha a consistência das referências (`flowNodeRef` e `processRef`).
-
-4. DIAGRAMA (BPMNDiagram / BPMNShape / BPMNEdge):
-   - Política definida: {politica_diagrama}
-   - Preserve os `BPMNShape` e `BPMNEdge` dos elementos que permaneceram inalterados, e garanta que `bpmnElement` aponte para o ID exato do elemento correspondente.
-
-5. SAÍDA:
-   - Retorne SOMENTE o código XML BPMN completo e bem formado.
-   - Não inclua explicações, comentários fora do XML ou cercas markdown (```).
+REGRAS:
+- Crie uma raia (lane) para cada responsável citado no POP.
+- Toda condição ("se", "caso", "aprovado ou não") vira um exclusiveGateway com saídas nomeadas, como "Sim" e "Não".
+- Nomes de tarefas curtos: verbo no infinitivo + objeto.
+- Todo caminho termina em um endEvent.
+- IDs únicos e referências válidas.
+- Refaça todo o BPMNDiagram, da esquerda para a direita, sem sobrepor caixas nem setas.
+- Responda somente com o XML completo.
 
 TEXTO DO POP:
 {texto_pop}
 
-XML BPMN DE REFERÊNCIA:
+XML BRUTO:
 {xml_bruto}
 """.strip()
 
 
-def refazer_bpmn_com_ia(
-    texto_pop: str,
-    xml_bruto: str,
-    modelo: str = "gemini-2.5-flash",
-    politica_diagrama: str = (
-        "Preserve BPMNShape e BPMNEdge existentes; para nós/fluxos novos ou alterados, "
-        "crie/ajuste coordenadas coerentes em dc:Bounds e di:waypoint."
-    ),
-    max_tentativas: int = 2,
-) -> str:
-    """Chama o Gemini para gerar/atualizar o BPMN XML e valida o resultado."""
+def refazer_bpmn_com_ia(texto_pop: str, xml_bruto: str, max_tentativas: int = 3) -> str:
+    """Pede o XML ao Gemini e tenta de novo se a validação falhar."""
     client = genai.Client()
-    prompt_base = construir_prompt_bpmn(texto_pop, xml_bruto, politica_diagrama)
-    ultimo_erro: Exception | None = None
-    xml_candidato = ""
+    prompt_base = construir_prompt_bpmn(texto_pop, xml_bruto)
+    prompt = prompt_base
+    ultimo_erro = None
 
     for tentativa in range(1, max_tentativas + 1):
-        prompt_atual = prompt_base
-        if ultimo_erro is not None:
-            prompt_atual += (
-                f"\n\nCORREÇÃO OBRIGATÓRIA (tentativa {tentativa}):\n"
-                f"A versão anterior falhou na validação com o erro:\n{ultimo_erro}\n"
-                "Corrija esse problema e retorne apenas o XML BPMN válido."
-            )
-
-        response = client.models.generate_content(
-            model=modelo,
-            contents=prompt_atual,
-            config=types.GenerateContentConfig(
-                temperature=0.1,
-            ),
+        print(f"Tentativa {tentativa}...")
+        resposta = client.models.generate_content(
+            model=MODELO,
+            contents=prompt,
+            config=types.GenerateContentConfig(temperature=0.1),
         )
-
-        xml_candidato = limpar_xml_resposta(response.text or "")
+        xml = limpar_xml_resposta(pedir_ao_gemini(client, prompt))
 
         try:
-            validar_bpmn_xml(xml_candidato)
-            return xml_candidato
-        except Exception as exc:
-            ultimo_erro = exc
+            validar_processo(validar_bpmn_xml(xml))
+            return xml
+        except (ET.ParseError, ValueError) as erro:
+            ultimo_erro = erro
+            print(f"Falhou: {erro}")
+            prompt = (
+                f"{prompt_base}\n\nSUA RESPOSTA ANTERIOR:\n{xml}\n\n"
+                f"Ela tem este erro: {erro}\nCorrija e devolva o XML completo."
+            )
 
-    raise RuntimeError(
-        f"Falha ao gerar BPMN XML válido após {max_tentativas} tentativas. "
-        f"Último erro: {ultimo_erro}"
-    )
+    raise RuntimeError(f"Não gerou um XML válido. Último erro: {ultimo_erro}")
 
 
-def processar_pop_para_bpmn(
-    caminho_docx: str | Path,
-    caminho_xml_bruto: str | Path,
-    caminho_xml_saida: str | Path,
-    modelo: str = "gemini-2.5-flash",
-) -> None:
-    """Pipeline completo: lê .docx + XML bruto, gera com IA, valida e salva."""
-    texto_pop = extrair_texto_pop(caminho_docx)
-    xml_bruto = Path(caminho_xml_bruto).read_text(encoding="utf-8")
-
-    # Valida também o XML de entrada antes de enviar
-    validar_bpmn_xml(xml_bruto)
-
-    xml_atualizado = refazer_bpmn_com_ia(
-        texto_pop=texto_pop,
-        xml_bruto=xml_bruto,
-        modelo=modelo,
-    )
-
-    saida = Path(caminho_xml_saida)
-    saida.parent.mkdir(parents=True, exist_ok=True)
-    saida.write_text(xml_atualizado, encoding="utf-8")
+def pedir_caminho(mensagem: str) -> Path:
+    return Path(input(mensagem).strip().strip("\"'"))
 
 
 if __name__ == "__main__":
-    processar_pop_para_bpmn(
-        caminho_docx="pop_exemplo.docx",
-        caminho_xml_bruto="processo_antigo.bpmn",
-        caminho_xml_saida="processo_atualizado.bpmn",
-        modelo="gemini-2.5-flash",
-    )
-    print("BPMN XML gerado e validado com sucesso.")
+    caminho_pop = pedir_caminho("Caminho do POP (.docx): ")
+    caminho_bruto = pedir_caminho("Caminho do XML bruto (.bpmn): ")
+
+    texto_pop = extrair_texto_pop(caminho_pop)
+    xml_bruto = caminho_bruto.read_text(encoding="utf-8")
+
+    xml_corrigido = refazer_bpmn_com_ia(texto_pop, xml_bruto)
+
+    saida = caminho_bruto.with_name(f"{caminho_bruto.stem}_corrigido.bpmn")
+    saida.write_text(xml_corrigido, encoding="utf-8")
+    print(f"Salvo em: {saida}")
