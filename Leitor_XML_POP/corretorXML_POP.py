@@ -96,17 +96,55 @@ def validar_processo(raiz: ET.Element) -> None:
 
 def construir_prompt_bpmn(texto_pop: str, xml_bruto: str) -> str:
     return f"""
-Você é um especialista em BPMN 2.0.
-O TEXTO DO POP é a fonte da verdade. O XML BRUTO é só um rascunho: reorganize, crie ou remova elementos.
+Você é um especialista em BPMN 2.0. Gere o mapeamento do processo descrito no POP,
+em um XML que será aberto no Bizagi Modeler.
 
-REGRAS:
-- Crie uma raia (lane) para cada responsável citado no POP.
-- Toda condição ("se", "caso", "aprovado ou não") vira um exclusiveGateway com saídas nomeadas, como "Sim" e "Não".
-- Nomes de tarefas curtos: verbo no infinitivo + objeto.
-- Todo caminho termina em um endEvent.
+FONTES
+- O TEXTO DO POP é a fonte da verdade.
+- O XML BRUTO é só um rascunho e pode estar errado ou incompleto.
+- Não invente tarefas, responsáveis ou decisões que não estejam no POP.
+
+ANTES DE ESCREVER, identifique no POP (sem mostrar na resposta):
+quem faz cada ação, a ordem, as decisões, os retornos e onde o processo termina.
+
+LÓGICA
+- Um único processo, dentro de um pool com o nome do processo.
+- Uma raia para cada responsável que executa alguma ação. Não crie raia vazia.
+- Cada tarefa fica na raia de quem a executa.
+- Nomes de tarefas: verbo no infinitivo + objeto, com no máximo 5 palavras.
+- Um evento de início.
+- Decisões usam exclusiveGateway, com o nome em forma de pergunta.
+- Toda saída de decisão tem nome ("Sim", "Não") e leva ao passo correto do POP.
+- Se o POP mandar corrigir ou refazer algo, a seta volta para a tarefa anterior.
+- Ações simultâneas usam parallelGateway para abrir e para juntar.
+- Todo caminho termina em um endEvent com nome que diz o resultado.
+- Não use subprocessos nem eventos de borda.
+
+XML
 - IDs únicos e referências válidas.
-- Refaça todo o BPMNDiagram, da esquerda para a direita, sem sobrepor caixas nem setas.
-- Responda somente com o XML completo.
+- Preencha incoming, outgoing e flowNodeRef de forma coerente.
+- Todo elemento, raia, pool e seta precisa ter desenho no BPMNDiagram.
+
+DESENHO
+- Fluxo da esquerda para a direita.
+- Tarefa 100x80, evento 36x36, gateway 50x50.
+- 180 pixels entre o centro de um elemento e o do próximo.
+- Raias empilhadas e com a mesma largura, com no mínimo 250 de altura.
+- Deixe pelo menos 70 pixels entre qualquer elemento e as bordas da raia.
+- Nenhum texto pode encostar ou passar da linha de uma raia.
+- Se a raia tiver caminhos em alturas diferentes, aumente a altura dela.
+- Em processos com muitas etapas, aumente a largura em vez de apertar os elementos.
+DECISÕES
+- O gateway nunca tem seta saindo por cima, porque o nome dele fica ali.
+- O caminho "Sim" sai pela direita e segue reto, na mesma altura do gateway.
+- O caminho "Não" sai por baixo e depois vira para a direita.
+- A tarefa do caminho "Não" fica pelo menos 120 pixels abaixo do gateway.
+- Nome do gateway com no máximo 3 palavras.
+- Posicione os textos com BPMNLabel e dc:Bounds, sem encostar em setas ou caixas.
+- Nome de evento de fim com no máximo 3 palavras.
+
+RESPOSTA
+- Somente o XML completo, sem explicações.
 
 TEXTO DO POP:
 {texto_pop}
